@@ -70,9 +70,9 @@ function historyFixture(store: IncidentStore, finalizedBlock = 15_000) {
   const internal = discovery as unknown as {
     getPoolConfig(address: string, fee: number): Promise<PoolConfig>;
   };
-  jest.spyOn(internal, 'getPoolConfig').mockImplementation((_, protocolFee) =>
-    Promise.resolve({ ...pool, protocolFee }),
-  );
+  jest
+    .spyOn(internal, 'getPoolConfig')
+    .mockImplementation((_, protocolFee) => Promise.resolve({ ...pool, protocolFee }));
   return { discovery, provider, query };
 }
 

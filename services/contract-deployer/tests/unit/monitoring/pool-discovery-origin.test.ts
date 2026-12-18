@@ -35,18 +35,18 @@ function historyFixture(store: IncidentStore, finalizedBlock = 15_000) {
     pool.protocolFee,
     1,
   ]);
-  const query = jest.fn(async ({ fromBlock, toBlock }: { fromBlock: number; toBlock: number }) =>
-    fromBlock <= blockNumber && blockNumber <= toBlock ? [log] : [],
+  const query = jest.fn(({ fromBlock, toBlock }: { fromBlock: number; toBlock: number }) =>
+    Promise.resolve(fromBlock <= blockNumber && blockNumber <= toBlock ? [log] : []),
   );
   const rpc = {
     get provider() {
       return rpc;
     },
-    getBlockNumber: async () => latest,
-    getBlock: async () => ({ number: finalizedBlock }),
-    getCode: async () => '0x01',
+    getBlockNumber: () => Promise.resolve(latest),
+    getBlock: () => Promise.resolve({ number: finalizedBlock }),
+    getCode: () => Promise.resolve('0x01'),
     getLogs: query,
-    call: async () => abi.encodeFunctionResult('getAllPools', [[pool.ammAddress]]),
+    call: () => Promise.resolve(abi.encodeFunctionResult('getAllPools', [[pool.ammAddress]])),
     on: jest.fn().mockResolvedValue(undefined),
   };
   const provider = rpc as unknown as ethers.Provider;
@@ -70,10 +70,9 @@ function historyFixture(store: IncidentStore, finalizedBlock = 15_000) {
   const internal = discovery as unknown as {
     getPoolConfig(address: string, fee: number): Promise<PoolConfig>;
   };
-  jest.spyOn(internal, 'getPoolConfig').mockImplementation(async (_, protocolFee) => ({
-    ...pool,
-    protocolFee,
-  }));
+  jest.spyOn(internal, 'getPoolConfig').mockImplementation((_, protocolFee) =>
+    Promise.resolve({ ...pool, protocolFee }),
+  );
   return { discovery, provider, query };
 }
 
@@ -93,9 +92,9 @@ describe('PoolDiscovery origins', () => {
   it('pages legacy metadata from the deployment block and reuses finalized fees after restart', async () => {
     const entries = new Map<string, string>();
     const redis = {
-      get: async (key: string) => entries.get(key) ?? null,
-      set: async (key: string, value: string) => entries.set(key, value),
-      del: async (key: string) => entries.delete(key),
+      get: (key: string) => Promise.resolve(entries.get(key) ?? null),
+      set: (key: string, value: string) => Promise.resolve(entries.set(key, value)),
+      del: (key: string) => Promise.resolve(entries.delete(key)),
     };
     const { discovery, query } = historyFixture(new IncidentStore('factory-history', redis));
     await discovery.discoverExistingPools(true);

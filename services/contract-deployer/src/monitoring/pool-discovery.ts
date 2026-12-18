@@ -2,6 +2,7 @@ import { confirmEvent } from './chain-event';
 import { ethers } from 'ethers';
 import { logger } from '../utils/logger';
 import { PoolConfig } from '../config/monitoring-config';
+import { IncidentStore } from './incident-store';
 
 /**
  * Pool Discovery Service
@@ -20,6 +21,13 @@ export interface PoolDiscoveredCallback {
   (pool: PoolConfig, origin: PoolDiscoveryOrigin): Promise<void>;
 }
 
+const POOL_CREATED_EVENTS = [
+  'PoolCreated(string,address,address,uint256,uint256,uint16,uint256)',
+  'PoolCreated(string,address,address,uint256,uint256,uint256)',
+];
+const MAX_FACTORY_LOG_PAGE_SIZE = 10_000;
+const FACTORY_FEE_CACHE_TTL_MS = 365 * 86_400_000;
+
 export class PoolDiscovery {
   private provider: ethers.Provider;
   private factoryAddress: string;
@@ -27,6 +35,9 @@ export class PoolDiscovery {
   private discoveredPools: Map<string, PoolConfig> = new Map(); // poolAddress -> PoolConfig
   private callbacks: PoolDiscoveredCallback[] = [];
   private isListening: boolean = false;
+  private readonly deploymentBlock: number;
+  private readonly logPageSize: number;
+  private readonly store: IncidentStore;
 
   // Factory ABI (just the events and functions we need)
   private static readonly FACTORY_ABI = [
@@ -39,11 +50,25 @@ export class PoolDiscovery {
   constructor(
     provider: ethers.Provider,
     factoryAddress: string,
-    private modernEvents = false,
+    private readonly modernEvents = false,
+    options: { deploymentBlock?: number; logPageSize?: number; store?: IncidentStore } = {},
   ) {
+    this.deploymentBlock = options.deploymentBlock ?? 0;
+    this.logPageSize = options.logPageSize ?? MAX_FACTORY_LOG_PAGE_SIZE;
+    if (!Number.isSafeInteger(this.deploymentBlock) || this.deploymentBlock < 0) {
+      throw new Error('Factory deployment block must be a nonnegative integer');
+    }
+    if (
+      !Number.isSafeInteger(this.logPageSize) ||
+      this.logPageSize < 1 ||
+      this.logPageSize > MAX_FACTORY_LOG_PAGE_SIZE
+    ) {
+      throw new Error('MONITORING_FACTORY_LOG_PAGE_SIZE must be an integer from 1 to 10000');
+    }
     this.provider = provider;
     this.factoryAddress = factoryAddress;
     this.factoryContract = new ethers.Contract(factoryAddress, PoolDiscovery.FACTORY_ABI, provider);
+    this.store = options.store ?? new IncidentStore(factoryAddress.toLowerCase());
   }
 
   /**
@@ -109,20 +134,22 @@ export class PoolDiscovery {
         if (!getAllPools) {
           throw new Error('getAllPools method not found on factory contract');
         }
-        const poolAddresses = await getAllPools();
+        const poolAddresses: string[] = await getAllPools();
         logger.info(`Factory reports ${poolAddresses.length} existing pools`);
+        const newAddresses = poolAddresses.filter((address) => !this.discoveredPools.has(address));
+        const fees = this.modernEvents ? undefined : await this.loadCreationFees(newAddresses);
 
-        for (const poolAddress of poolAddresses) {
+        for (const poolAddress of newAddresses) {
           if (this.discoveredPools.has(poolAddress)) {
             continue; // Already discovered
           }
 
           // Get pool details
-          const poolConfig = await this.getPoolConfig(poolAddress);
+          const poolConfig = await this.getPoolConfig(poolAddress, fees?.get(poolAddress) ?? 0);
           if (!poolConfig && strict) {
             throw new Error(`Cannot initialize discovered pool ${poolAddress}`);
           }
-          if (poolConfig) {
+          if (poolConfig && !this.discoveredPools.has(poolAddress)) {
             this.discoveredPools.set(poolAddress, poolConfig);
             logger.info(`Existing pool discovered: ${poolConfig.modelId} at ${poolAddress}`);
             await this.notifyCallbacks(poolConfig, 'bootstrap');
@@ -154,10 +181,7 @@ export class PoolDiscovery {
     logger.info(`Starting pool discovery listener from block: ${fromBlock}`);
 
     try {
-      for (const signature of [
-        'PoolCreated(string,address,address,uint256,uint256,uint16,uint256)',
-        'PoolCreated(string,address,address,uint256,uint256,uint256)',
-      ]) {
+      for (const signature of POOL_CREATED_EVENTS) {
         await this.factoryContract.on(signature, (...args: any[]) => {
           const payload = args.pop();
           void (async () => {
@@ -169,7 +193,12 @@ export class PoolDiscovery {
             if (!event) {
               return;
             }
-            const pool = await this.getPoolConfig(String(args[1]));
+            const poolAddress = String(args[1]);
+            if (this.discoveredPools.has(poolAddress)) {
+              return;
+            }
+            const protocolFeeBps = signature === POOL_CREATED_EVENTS[0] ? Number(args[5]) : 0;
+            const pool = await this.getPoolConfig(poolAddress, protocolFeeBps);
             if (!pool || this.discoveredPools.has(pool.ammAddress)) {
               return;
             }
@@ -216,25 +245,8 @@ export class PoolDiscovery {
         `Querying historical PoolCreated events from block ${fromBlock} to ${currentBlock}`,
       );
 
-      const events = (
-        await Promise.all([
-          this.factoryContract.queryFilter(
-            'PoolCreated(string,address,address,uint256,uint256,uint16,uint256)',
-            fromBlock,
-            currentBlock,
-          ),
-          this.factoryContract.queryFilter(
-            'PoolCreated(string,address,address,uint256,uint256,uint256)',
-            fromBlock,
-            currentBlock,
-          ),
-        ])
-      ).flat();
-
-      logger.info(`Found ${events.length} historical PoolCreated events`);
-
-      for (const event of events) {
-        if (event instanceof ethers.EventLog) {
+      for await (const events of this.queryCreationEvents(fromBlock, currentBlock)) {
+        for (const event of events) {
           const { modelId, poolAddress, tokenAddress, crr, tradeFee, protocolFeeBps, ibrDuration } =
             event.args;
           await this.handlePoolCreated(
@@ -255,6 +267,60 @@ export class PoolDiscovery {
     } catch (error) {
       logger.error('Failed to query historical PoolCreated events:', error);
     }
+  }
+
+  private async *queryCreationEvents(fromBlock: number, toBlock: number) {
+    const factory = this.factoryContract;
+    for (let start = Math.max(fromBlock, this.deploymentBlock); start <= toBlock; ) {
+      const end = Math.min(start + this.logPageSize - 1, toBlock);
+      const logs = await factory.queryFilter([POOL_CREATED_EVENTS], start, end);
+      yield logs
+        .filter((log): log is ethers.EventLog => log instanceof ethers.EventLog)
+        .sort((a, b) => a.blockNumber - b.blockNumber || a.index - b.index);
+      start = end + 1;
+    }
+  }
+
+  private async loadCreationFees(poolAddresses: string[]): Promise<Map<string, number>> {
+    const fees = new Map<string, number>();
+    const missing = new Set<string>();
+    for (const address of poolAddresses) {
+      const fee = await this.store.get<number>(`pool-creation-fee:${address}`);
+      if (fee === null) {
+        missing.add(address);
+      } else {
+        fees.set(address, fee);
+      }
+    }
+    if (missing.size === 0) {
+      return fees;
+    }
+
+    const [head, finalized] = await Promise.all([
+      this.provider.getBlockNumber(),
+      this.provider.getBlock('finalized'),
+    ]);
+    for await (const events of this.queryCreationEvents(this.deploymentBlock, head)) {
+      for (const event of events) {
+        const address = String(event.args.poolAddress);
+        if (missing.delete(address)) {
+          const fee = Number(event.args.protocolFeeBps ?? 0);
+          fees.set(address, fee);
+          if (finalized && event.blockNumber <= finalized.number) {
+            await this.store.put(`pool-creation-fee:${address}`, fee, FACTORY_FEE_CACHE_TTL_MS);
+          }
+        }
+      }
+      if (missing.size === 0) {
+        break;
+      }
+    }
+    if (missing.size > 0) {
+      logger.warn('No PoolCreated event found for existing pools, defaulting protocol fee to 0', {
+        pools: [...missing],
+      });
+    }
+    return fees;
   }
 
   /**
@@ -363,13 +429,14 @@ export class PoolDiscovery {
   /**
    * Get pool configuration by querying the pool contract.
    *
-   * Note: `protocolFeeBps` is a `PoolCreated` event parameter, NOT a pool view
-   * method — calling it on the pool reverts. It is recovered from the event here
-   * (consistent with the event-driven discovery path). The remaining view calls
+   * `protocolFeeBps` comes from the factory's creation event. The pool view calls
    * are made independently so one missing getter on an older pool version cannot
    * fail the whole config (a single `Promise.all` rejection would drop the pool).
    */
-  private async getPoolConfig(poolAddress: string): Promise<PoolConfig | null> {
+  private async getPoolConfig(
+    poolAddress: string,
+    protocolFeeBps: number,
+  ): Promise<PoolConfig | null> {
     try {
       const poolAbi = [
         'function modelId() view returns (string)',
@@ -431,9 +498,6 @@ export class PoolDiscovery {
       const flatCurveThreshold = orDefault<bigint>(thresholdR, 'FLAT_CURVE_THRESHOLD', 0n);
       const flatCurvePrice = orDefault<bigint>(priceR, 'FLAT_CURVE_PRICE', 0n);
 
-      // protocolFeeBps comes from the PoolCreated event, not the pool.
-      const protocolFeeBps = await this.getProtocolFeeBpsFromEvent(poolAddress);
-
       const currentTime = Math.floor(Date.now() / 1000);
       const ibrDuration =
         Number(buyOnlyUntil) > currentTime ? Number(buyOnlyUntil) - currentTime : 0;
@@ -454,31 +518,6 @@ export class PoolDiscovery {
     } catch (error) {
       logger.error(`Failed to get pool config for ${poolAddress}:`, error);
       return null;
-    }
-  }
-
-  /**
-   * Recover a pool's `protocolFeeBps` from its `PoolCreated` event (it is an event
-   * parameter, not a pool view method). Returns 0 if the event can't be found.
-   */
-  private async getProtocolFeeBpsFromEvent(poolAddress: string): Promise<number> {
-    if (this.modernEvents) {
-      return 0;
-    }
-    try {
-      // PoolCreated(modelId indexed, poolAddress indexed, tokenAddress indexed, ...)
-      const filter = this.factoryContract.getEvent(
-        'PoolCreated(string,address,address,uint256,uint256,uint16,uint256)',
-      )(null, poolAddress);
-      const events = await this.factoryContract.queryFilter(filter);
-      const event = events.find((e): e is ethers.EventLog => e instanceof ethers.EventLog);
-      return event ? Number(event.args.protocolFeeBps || 0) : 0;
-    } catch (error) {
-      logger.warn(
-        `Could not read protocolFeeBps from PoolCreated event for ${poolAddress}, defaulting to 0:`,
-        error,
-      );
-      return 0;
     }
   }
 

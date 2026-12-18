@@ -83,6 +83,8 @@ MONITORING_START_BLOCK=latest     # or specific block number
 
 # Pool Discovery
 POOL_DISCOVERY_ENABLED=true
+# MONITORING_FACTORY_DEPLOYMENT_BLOCK=12345678  # Optional for factories outside deployment records
+MONITORING_FACTORY_LOG_PAGE_SIZE=10000           # Maximum blocks per historical factory request
 EVENT_LISTENERS_ENABLED=true
 STATE_POLLING_ENABLED=true
 

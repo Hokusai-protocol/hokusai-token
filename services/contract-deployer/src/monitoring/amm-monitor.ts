@@ -136,6 +136,11 @@ export class AMMMonitor {
       this.provider,
       this.config.contracts.ammFactory,
       this.config.network === 'mainnet',
+      {
+        deploymentBlock: this.config.factoryDeploymentBlock,
+        logPageSize: this.config.factoryLogPageSize,
+        store,
+      },
     );
 
     this.stateTracker = new StateTracker(

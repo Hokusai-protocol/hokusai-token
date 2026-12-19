@@ -102,6 +102,8 @@ export interface MonitoringConfig {
   statePollingIntervalMs: number; // Fallback polling interval (default: 5 min, was 12s)
   // Note: State updates are now event-driven, polling is just fallback
   eventPollingFromBlock: number | 'latest';
+  factoryDeploymentBlock?: number;
+  factoryLogPageSize?: number;
 
   // Alert configuration
   alertEmail: string;
@@ -169,6 +171,7 @@ export const DEFAULT_THRESHOLDS: AlertThresholds = {
 export function loadDeploymentConfig(network: string): {
   contracts: ContractAddresses;
   pools: PoolConfig[];
+  factoryDeploymentBlock?: number;
 } {
   try {
     // Try multiple possible deployment paths (for Docker vs local development)
@@ -227,6 +230,7 @@ export function loadDeploymentConfig(network: string): {
           deployment.contracts.USDC,
       },
       pools,
+      factoryDeploymentBlock: deployment.deploymentBlocks?.HokusaiAMMFactory,
     };
   } catch (error) {
     throw new Error(`Failed to load deployment config for ${network}: ${error}`);
@@ -250,8 +254,13 @@ export function createMonitoringConfig(): MonitoringConfig {
 
   let contracts: ContractAddresses;
   let pools: PoolConfig[];
+  let artifactFactoryBlock: number | undefined;
   try {
-    ({ contracts, pools } = loadDeploymentConfig(network));
+    ({
+      contracts,
+      pools,
+      factoryDeploymentBlock: artifactFactoryBlock,
+    } = loadDeploymentConfig(network));
   } catch (error) {
     if (!hasContractEnvOverrides) {
       throw error;
@@ -282,6 +291,18 @@ export function createMonitoringConfig(): MonitoringConfig {
     deltaVerifier: process.env.DELTA_VERIFIER_ADDRESS || contracts.deltaVerifier,
     usdc: process.env.USDC_ADDRESS || contracts.usdc,
   };
+
+  const factoryAddress = configuredContracts.ammFactory?.toLowerCase();
+  const matchingArtifactBlock =
+    factoryAddress === contracts.ammFactory?.toLowerCase() ? artifactFactoryBlock : undefined;
+  // The deployed legacy Sepolia monitor uses the May 15 factory rather than the network's
+  // latest deployment artifact. Its first block with bytecode is 10,858,446.
+  const legacySepoliaFactoryBlock =
+    chainId === 11155111 && factoryAddress === '0xab1960f529b55e6351de5f510f31b1b9738161'
+      ? 10_858_446
+      : undefined;
+  const factoryBlockOverride = process.env.MONITORING_FACTORY_DEPLOYMENT_BLOCK;
+  const pageSizeOverride = process.env.MONITORING_FACTORY_LOG_PAGE_SIZE;
 
   // Build configuration
   const config: MonitoringConfig = {
@@ -393,7 +414,11 @@ export function createMonitoringConfig(): MonitoringConfig {
     eventPollingFromBlock:
       !process.env.MONITORING_START_BLOCK || process.env.MONITORING_START_BLOCK === 'latest'
         ? 'latest'
-        : parseInt(process.env.MONITORING_START_BLOCK, 10),
+        : Number(process.env.MONITORING_START_BLOCK),
+    factoryDeploymentBlock: factoryBlockOverride
+      ? Number(factoryBlockOverride)
+      : (matchingArtifactBlock ?? legacySepoliaFactoryBlock),
+    factoryLogPageSize: pageSizeOverride ? Number(pageSizeOverride) : undefined,
 
     alertEmail: process.env.ALERT_EMAIL || '',
     awsSesRegion: process.env.AWS_SES_REGION || 'us-east-1',
@@ -443,6 +468,20 @@ function validateMonitoringConfig(config: MonitoringConfig): void {
 
   if (config.statePollingIntervalMs < 1000) {
     errors.push('State polling interval must be at least 1000ms');
+  }
+
+  if (
+    config.eventPollingFromBlock !== 'latest' &&
+    (!Number.isSafeInteger(config.eventPollingFromBlock) || config.eventPollingFromBlock < 0)
+  ) {
+    errors.push('MONITORING_START_BLOCK must be latest or a nonnegative block number');
+  }
+
+  if (
+    config.factoryDeploymentBlock !== undefined &&
+    (!Number.isSafeInteger(config.factoryDeploymentBlock) || config.factoryDeploymentBlock < 0)
+  ) {
+    errors.push('MONITORING_FACTORY_DEPLOYMENT_BLOCK must be a nonnegative block number');
   }
 
   if (config.thresholds.primaryRpcFailbackMinBackupMs < 0) {

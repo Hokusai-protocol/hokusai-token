@@ -298,7 +298,7 @@ export function createMonitoringConfig(): MonitoringConfig {
   // The deployed legacy Sepolia monitor uses the May 15 factory rather than the network's
   // latest deployment artifact. Its first block with bytecode is 10,858,446.
   const legacySepoliaFactoryBlock =
-    chainId === 11155111 && factoryAddress === '0xab1960f529b55e6351de5f510f31b1b9738161'
+    chainId === 11155111 && factoryAddress === '0xab1960f529b55ee6351deb5f510f31b1b9738161'
       ? 10_858_446
       : undefined;
   const factoryBlockOverride = process.env.MONITORING_FACTORY_DEPLOYMENT_BLOCK;

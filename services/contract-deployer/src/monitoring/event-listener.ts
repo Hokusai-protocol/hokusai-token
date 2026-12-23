@@ -87,6 +87,9 @@ export interface EventListenerCallbacks {
   onAlert?: (alert: EventAlert) => Promise<void>;
 }
 
+const LOG_PAGE_BLOCKS = 500;
+const CHECKPOINT_TTL_MS = 365 * 86400_000;
+
 export function loadMaintenance(): Array<{
   pool: string;
   actors: string[];
@@ -343,46 +346,86 @@ export class EventListener {
   }
 
   /**
-   * Reconcile quiet and active pools alike. Checkpoints advance only after a complete confirmed
-   * range succeeds. Bound RPC ranges and work per tick; retain the cursor across task restarts.
+   * Reconcile quiet and active pools alike, sharing one log query between pools near the head.
+   * Pools further behind replay individually. Each pool keeps its own checkpoint, so one pool's
+   * failure is reported without holding back the others.
+   */
+  async reconcilePools(poolConfigs: PoolConfig[]): Promise<void> {
+    if (poolConfigs.length === 0) {
+      return;
+    }
+    for (const { ammAddress } of poolConfigs) {
+      this.reconciled.delete(ammAddress);
+    }
+    const generation = this.generation;
+    const provider = this.provider;
+    const head = Math.max(0, (await provider.getBlockNumber()) - this.confirmations + 1);
+
+    const errors: unknown[] = [];
+    const lagging: PoolConfig[] = [];
+    const current: Array<{ address: string; cursor: number }> = [];
+    for (const poolConfig of poolConfigs) {
+      const cursor = await this.loadCursor(poolConfig.ammAddress, head);
+      if (cursor <= head && head - cursor < LOG_PAGE_BLOCKS) {
+        current.push({ address: poolConfig.ammAddress, cursor });
+      } else {
+        lagging.push(poolConfig);
+      }
+    }
+
+    if (current.length > 0) {
+      const logs = await provider.getLogs({
+        address: current.map(({ address }) => address),
+        fromBlock: Math.min(...current.map(({ cursor }) => cursor)),
+        toBlock: head,
+      });
+      for (const { address, cursor } of current) {
+        try {
+          const poolLogs = logs.filter(
+            (log) =>
+              log.address.toLowerCase() === address.toLowerCase() && log.blockNumber >= cursor,
+          );
+          await this.replayLogs(address, this.decodeLogs(address, poolLogs), generation);
+          await this.store.put(`event-checkpoint:${address}`, head, CHECKPOINT_TTL_MS);
+          this.reconciled.set(address, { block: head, at: Date.now() });
+        } catch (error) {
+          errors.push(error);
+        }
+      }
+    }
+
+    for (const poolConfig of lagging) {
+      try {
+        await this.reconcilePool(poolConfig);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length > 0) {
+      throw errors[0];
+    }
+  }
+
+  /**
+   * Reconcile one pool. Checkpoints advance only after a complete confirmed range succeeds. Bound
+   * RPC ranges and work per tick; retain the cursor across task restarts.
    */
   async reconcilePool(poolConfig: PoolConfig): Promise<void> {
     const address = poolConfig.ammAddress;
     this.reconciled.delete(address);
     const pool = this.poolContracts.get(address);
-    const handlers = this.handlers.get(address);
-    if (!pool || !handlers) {
+    if (!pool) {
       throw new Error(`Pool listener not initialized: ${address}`);
     }
     const generation = this.generation;
     const provider = this.provider;
     const head = Math.max(0, (await provider.getBlockNumber()) - this.confirmations + 1);
-    const key = `event-checkpoint:${address}`;
-    const saved = await this.store.get<number>(key);
-    // First enrollment starts with a small overlap. Existing deployments must seed a checkpoint
-    // before cutover if older history must be replayed; subsequent restarts always use Redis.
-    let cursor = Math.max(0, (saved ?? head) - 12);
-    if (saved === null) {
-      await this.store.put(key, cursor, 365 * 86400_000);
-    }
+    let cursor = await this.loadCursor(address, head);
     const end = Math.min(head, cursor + 2000);
     while (cursor <= end) {
-      const to = Math.min(end, cursor + 499);
-      const logs = await pool.queryFilter('*', cursor, to);
-      for (const log of logs.sort((a, b) => a.blockNumber - b.blockNumber || a.index - b.index)) {
-        if (!(log instanceof ethers.EventLog)) {
-          continue;
-        }
-        const handler = handlers.get(log.fragment.format('sighash'));
-        if (!handler) {
-          continue;
-        }
-        await this.enqueue(address, Array.from(log.args), log, handler, generation);
-      }
-      if (generation !== this.generation) {
-        throw new Error('Provider changed during replay');
-      }
-      await this.store.put(key, to, 365 * 86400_000);
+      const to = Math.min(end, cursor + LOG_PAGE_BLOCKS - 1);
+      await this.replayLogs(address, await pool.queryFilter('*', cursor, to), generation);
+      await this.store.put(`event-checkpoint:${address}`, to, CHECKPOINT_TTL_MS);
       cursor = to + 1;
     }
     if (end < head) {
@@ -390,6 +433,61 @@ export class EventListener {
       return;
     }
     this.reconciled.set(address, { block: head, at: Date.now() });
+  }
+
+  private async loadCursor(address: string, head: number): Promise<number> {
+    const key = `event-checkpoint:${address}`;
+    const saved = await this.store.get<number>(key);
+    // First enrollment starts with a small overlap. Existing deployments must seed a checkpoint
+    // before cutover if older history must be replayed; subsequent restarts always use Redis.
+    const cursor = Math.max(0, (saved ?? head) - 12);
+    if (saved === null) {
+      await this.store.put(key, cursor, CHECKPOINT_TTL_MS);
+    }
+    return cursor;
+  }
+
+  /** Decode raw logs as Contract.queryFilter does; undecodable events are ignored. */
+  private decodeLogs(address: string, logs: ethers.Log[]): ethers.EventLog[] {
+    const pool = this.poolContracts.get(address);
+    if (!pool) {
+      throw new Error(`Pool listener not initialized: ${address}`);
+    }
+    return logs.flatMap((log) => {
+      const fragment = log.topics[0] ? pool.interface.getEvent(log.topics[0]) : null;
+      if (!fragment) {
+        return [];
+      }
+      try {
+        return [new ethers.EventLog(log, pool.interface, fragment)];
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  private async replayLogs(
+    address: string,
+    logs: Array<ethers.Log | ethers.EventLog>,
+    generation: number,
+  ): Promise<void> {
+    const handlers = this.handlers.get(address);
+    if (!handlers) {
+      throw new Error(`Pool listener not initialized: ${address}`);
+    }
+    for (const log of logs.sort((a, b) => a.blockNumber - b.blockNumber || a.index - b.index)) {
+      if (!(log instanceof ethers.EventLog)) {
+        continue;
+      }
+      const handler = handlers.get(log.fragment.format('sighash'));
+      if (!handler) {
+        continue;
+      }
+      await this.enqueue(address, Array.from(log.args), log, handler, generation);
+    }
+    if (generation !== this.generation) {
+      throw new Error('Provider changed during replay');
+    }
   }
 
   isCaughtUp(address: string, maxAgeMs = 180_000, nowMs = Date.now()): boolean {

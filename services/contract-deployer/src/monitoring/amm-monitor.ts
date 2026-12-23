@@ -8,6 +8,7 @@ import {
   MonitoringConfig,
   createMonitoringConfig,
   getConfigSummary,
+  PoolConfig,
 } from '../config/monitoring-config';
 import { PoolDiscovery, PoolDiscoveryOrigin } from './pool-discovery';
 import { StateTracker, StateAlert } from './state-tracker';
@@ -873,6 +874,7 @@ export class AMMMonitor {
       this.discoveryVerifiedAt = Date.now();
     }
     const retries = (this.initializationRetries ??= new Map());
+    const ready: PoolConfig[] = [];
     for (const pool of this.poolDiscovery.getDiscoveredPools()) {
       const address = pool.ammAddress;
       const initialized =
@@ -896,9 +898,10 @@ export class AMMMonitor {
           continue;
         }
       }
-      if (this.config.eventListenersEnabled) {
-        await this.eventListener.reconcilePool(pool);
-      }
+      ready.push(pool);
+    }
+    if (this.config.eventListenersEnabled) {
+      await this.eventListener.reconcilePools(ready);
     }
   }
 

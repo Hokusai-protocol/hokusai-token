@@ -37,7 +37,7 @@ type TestMonitor = {
     getListeningPoolCount: jest.Mock;
     isListeningToPool: jest.Mock;
     isCaughtUp: jest.Mock;
-    reconcilePool: jest.Mock;
+    reconcilePools: jest.Mock;
     stopAllListening: jest.Mock;
     setProvider: jest.Mock;
   };
@@ -111,7 +111,7 @@ function createMonitor(): TestMonitor {
     getListeningPoolCount: jest.fn(() => 1),
     isListeningToPool: jest.fn(() => true),
     isCaughtUp: jest.fn(() => true),
-    reconcilePool: jest.fn(() => Promise.resolve()),
+    reconcilePools: jest.fn(() => Promise.resolve()),
     stopAllListening: jest.fn(),
     setProvider: jest.fn(),
   };
@@ -460,6 +460,22 @@ describe('effective coverage', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('pool log reconciliation', () => {
+  it('reconciles initialized pools together and leaves out a pool that failed to start', async () => {
+    const monitor = createMonitor() as any;
+    const pools = ['a', 'b', 'c'].map((ammAddress) => ({ ammAddress, modelId: ammAddress }));
+    monitor.config = { ...monitor.config, eventListenersEnabled: true };
+    monitor.poolDiscovery.getDiscoveredPools = jest.fn(() => pools);
+    monitor.eventListener.isListeningToPool = jest.fn((address: string) => address !== 'b');
+    monitor.startMonitoringPool = jest.fn().mockRejectedValue(new Error('RPC down'));
+
+    await monitor.refreshCoverage();
+
+    expect(monitor.eventListener.reconcilePools).toHaveBeenCalledTimes(1);
+    expect(monitor.eventListener.reconcilePools).toHaveBeenCalledWith([pools[0], pools[2]]);
   });
 });
 

@@ -280,9 +280,9 @@ async function ensureHasRole({ contract, roleId, roleName, holder, signerAddress
   }
 
   // The deployer can only grant a role it administers. Some contracts' role admin is held by
-  // another authority the deployer doesn't control — e.g. HokusaiParams grants DEFAULT_ADMIN_ROLE
-  // to the TokenManager (its deployer) and GOV_ROLE to the governor, and TokenManager exposes no
-  // params role-management method, so those roles are not the deployer's to grant. Flag instead of
+  // another authority the deployer doesn't control — e.g. HokusaiParams GOV_ROLE is
+  // held by the token's governor (its LaunchTimelock since HOK-3805), and TokenManager exposes no
+  // params role-management method, so that role are not the deployer's to grant. Flag instead of
   // reverting ("AccessControl: account ... is missing role"); the post-handoff verify gates confirm
   // the final role assignment.
   if (signerAddress) {
@@ -327,8 +327,8 @@ async function ensureOwner({ contract, targetOwner, signerAddress, dryRun, logge
     return;
   }
 
-  // The deployer can only transfer ownership of contracts it currently owns. Per-model
-  // HokusaiTokens are owned by the governor (the admin Safe on mainnet, set by the factory at
+  // The deployer can only transfer ownership of contracts it currently owns. HokusaiTokens launched
+  // before HOK-3805 are owned by the governor (the admin Safe on mainnet, set by the factory at
   // creation), NOT the deployer — so the deployer handoff must not attempt to move them
   // (transferOwnership would revert "Ownable: caller is not the owner"). Flag it instead; if a
   // transfer is actually intended it must be done by the current owner (the Safe), and the

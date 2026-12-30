@@ -1,6 +1,6 @@
 # Purchaser Whitelist Operations
 
-AMM purchases are whitelist-gated by default. The shared whitelist address is stored in `deployments/<network>-latest.json` under `contracts.PurchaserWhitelist`.
+Every new pool is whitelist-gated. `HokusaiAMMFactory` attaches its `purchaserWhitelist` and refuses to create a pool without one (HOK-3805). The whitelist blocks buying only: anyone can sell once the pool's opening period ends. An approved buyer can have tokens sent to any address. The shared whitelist address is stored in `deployments/<network>-latest.json` under `contracts.PurchaserWhitelist`.
 
 ## Sepolia commands
 

@@ -99,6 +99,8 @@ modelRegistry.registerStringModel(
 
 **Step 3: Create AMM Pool**
 
+The factory attaches its purchaser whitelist to every pool, and reverts with `PurchaserWhitelistNotSet` if none is set. Buyers must be on it. Sellers don't need to be.
+
 The Factory automatically grants MINTER_ROLE to the newly created pool:
 
 ```solidity
@@ -206,16 +208,13 @@ contributionRegistry.grantRole(VERIFIER_ROLE, backendServiceAddress);
 
 **Contract**: HokusaiParams
 **Purpose**: Allows updating governance parameters
-**Granted to**: DAO governance or multisig
+**Granted to**: the token's `LaunchTimelock`, created at launch (`tokenManager.modelTimelocks(modelId)`)
 
 ```solidity
 bytes32 public constant GOV_ROLE = keccak256("GOV_ROLE");
 ```
 
-**Granting the role**:
-```solidity
-params.grantRole(GOV_ROLE, daoGovernanceAddress);
-```
+The role can't be granted to another address. The launcher changes settings by scheduling a call on the timelock and executing it after at least 48 hours.
 
 ### Role Verification
 
@@ -647,7 +646,7 @@ struct InitialParams {
     uint256 initialOraclePricePerThousandUsd;    // USD per 1000 API calls, 6-decimal convention
     bytes32 licenseHash;                         // keccak256 of license reference
     string  licenseURI;                          // URI to license document
-    address governor;                            // Address to receive GOV_ROLE on HokusaiParams
+    address governor;                            // Controls the token's LaunchTimelock, which holds GOV_ROLE
     IHokusaiParams.VestingConfig vestingConfig;  // Contributor reward vesting policy
 }
 

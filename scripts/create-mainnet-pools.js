@@ -137,6 +137,8 @@ async function verifyDeployedToken({ tokenManager, tokenAddress, expected }) {
   const params = await ethers.getContractAt("HokusaiParams", paramsAddress);
   const vestingConfig = await params.vestingConfig();
   const govRole = await params.GOV_ROLE();
+  const timelockAddress = await tokenManager.modelTimelocks(expected.modelId);
+  const timelock = await ethers.getContractAt("LaunchTimelock", timelockAddress);
   const maxSupply = await token.maxSupply();
   const supplierAllocation = await token.modelSupplierAllocation();
   let investorAllocation;
@@ -157,7 +159,10 @@ async function verifyDeployedToken({ tokenManager, tokenAddress, expected }) {
     ["oraclePricePerThousandUsd", await params.oraclePricePerThousandUsd(), expected.oraclePriceValue],
     ["licenseHash", await params.licenseHash(), expected.licenseHash],
     ["licenseURI", await params.licenseURI(), expected.licenseURI],
-    ["governor (GOV_ROLE)", await params.hasRole(govRole, expected.governor), true],
+    ["launch timelock holds GOV_ROLE", await params.hasRole(govRole, timelockAddress), true],
+    ["governor holds GOV_ROLE directly", await params.hasRole(govRole, expected.governor), false],
+    ["governor controls launch timelock", await timelock.hasRole(await timelock.PROPOSER_ROLE(), expected.governor), true],
+    ["token owner", await token.owner(), await tokenManager.owner()],
     ["vesting.enabled", vestingConfig.enabled, expected.vestingConfig.enabled],
     ["vesting.immediateUnlockBps", vestingConfig.immediateUnlockBps, expected.vestingConfig.immediateUnlockBps],
     ["vesting.vestingDurationSeconds", vestingConfig.vestingDurationSeconds, BigInt(expected.vestingConfig.vestingDurationSeconds)],
@@ -173,7 +178,7 @@ async function verifyDeployedToken({ tokenManager, tokenAddress, expected }) {
     throw new Error(`Verification failed for ${expected.modelId}`);
   }
 
-  return { token, params, paramsAddress };
+  return { token, params, paramsAddress, timelockAddress };
 }
 
 async function verifyRegisteredModel({ modelRegistry, tokenAddress, expected }) {
@@ -267,7 +272,7 @@ async function runLaunchDeploy({
 
   const usdc = await ethers.getContractAt("IERC20", usdcAddress, deployer);
   const modelRegistry = await ethers.getContractAt("ModelRegistry", registryAddress, deployer);
-  const tokenManager = await ethers.getContractAt("TokenManager", managerAddress, deployer);
+  const tokenManager = await ethers.getContractAt("DeployableTokenManager", managerAddress, deployer);
   const factory = await ethers.getContractAt("HokusaiAMMFactory", factoryAddress, deployer);
   await ensureFactoryPoolRegistrar({
     modelRegistry,
@@ -288,10 +293,23 @@ async function runLaunchDeploy({
 
   const { address: purchaserWhitelistAddress, source: purchaserWhitelistSource } =
     resolvePurchaserWhitelistAddress(deployment);
-  const requiresWhitelist = scaledEntries.some((entry) => entry.public !== true);
-  if (requiresWhitelist && isZeroAddress(purchaserWhitelistAddress)) {
+  if (isZeroAddress(purchaserWhitelistAddress)) {
+    throw new LaunchWhitelistConfigError("Missing shared purchaser whitelist for launch pools");
+  }
+  // Checked before any token is created. Also stops here on contracts deployed
+  // before the launch rules (HOK-3805), which have neither getter.
+  let factoryWhitelist;
+  try {
+    factoryWhitelist = await factory.purchaserWhitelist();
+    await tokenManager.launchTimelockDeployer();
+  } catch (error) {
     throw new LaunchWhitelistConfigError(
-      "Missing shared purchaser whitelist for non-public launch pools"
+      `Deployed contracts do not support the current launch rules: ${error.message}`
+    );
+  }
+  if (ethers.getAddress(factoryWhitelist) !== ethers.getAddress(purchaserWhitelistAddress)) {
+    throw new LaunchWhitelistConfigError(
+      `Factory whitelist ${factoryWhitelist} does not match ${purchaserWhitelistAddress}`
     );
   }
   console.log(`   PurchaserWhitelist: ${purchaserWhitelistAddress} (${purchaserWhitelistSource})`);
@@ -378,7 +396,7 @@ async function runLaunchDeploy({
       console.log(`   🔗 View on Etherscan: ${etherscanBaseUrl}/token/${tokenAddress}`);
 
       console.log("   🔍 Verifying deployed token configuration...");
-      const { token, paramsAddress } = await verifyDeployedToken({
+      const { token, paramsAddress, timelockAddress } = await verifyDeployedToken({
         tokenManager,
         tokenAddress,
         expected: config,
@@ -405,11 +423,6 @@ async function runLaunchDeploy({
       console.log("   ✅ ModelRegistry mapping verified");
 
       console.log("   🏊 Creating AMM pool...");
-      const poolWhitelistAddress = config.public ? ethers.ZeroAddress : purchaserWhitelistAddress;
-      if (config.public) {
-        console.log(`   ⚠️  Pool ${config.pool.name} created as public (no whitelist)`);
-      }
-
       const poolTx = await factory.createPoolWithParamsAndWhitelist(
         config.modelId,
         tokenAddress,
@@ -418,7 +431,7 @@ async function runLaunchDeploy({
         config.pool.ibrSeconds,
         config.flatCurveThresholdUsdc,
         config.flatCurvePriceUsdc,
-        poolWhitelistAddress
+        purchaserWhitelistAddress
       );
       const poolReceipt = await poolTx.wait();
       console.log(`   ⛽ Gas used: ${poolReceipt.gasUsed.toString()}`);
@@ -454,9 +467,9 @@ async function runLaunchDeploy({
       console.log(`   💰 Adding initial liquidity ($${ethers.formatUnits(config.initialReserveUsdc, 6)} USDC)...`);
       const pool = await ethers.getContractAt("HokusaiAMM", poolAddress, deployer);
       const onChainWhitelist = await pool.purchaserWhitelist();
-      if (ethers.getAddress(onChainWhitelist) !== ethers.getAddress(poolWhitelistAddress)) {
+      if (ethers.getAddress(onChainWhitelist) !== ethers.getAddress(purchaserWhitelistAddress)) {
         throw new Error(
-          `Pool whitelist mismatch for ${config.modelId}: expected ${poolWhitelistAddress}, got ${onChainWhitelist}`
+          `Pool whitelist mismatch for ${config.modelId}: expected ${purchaserWhitelistAddress}, got ${onChainWhitelist}`
         );
       }
 
@@ -547,6 +560,7 @@ async function runLaunchDeploy({
         maxSupply: config.maxSupplyWei.toString(),
         distributionTiming: config.distributionTiming,
         paramsAddress,
+        launchTimelock: timelockAddress,
         vestingConfig: config.vestingConfig,
         modelSupplierDistributed,
         supplierImmediateAmount: immediateAmount.toString(),
@@ -558,7 +572,7 @@ async function runLaunchDeploy({
         modelId: config.modelId,
         tokenAddress,
         ammAddress: poolAddress,
-        purchaserWhitelist: poolWhitelistAddress,
+        purchaserWhitelist: purchaserWhitelistAddress,
         initialReserve: config.initialReserveUsdc.toString(),
         crr: config.pool.crr,
         tradeFee: config.pool.tradeFee,

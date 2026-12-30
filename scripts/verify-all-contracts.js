@@ -350,7 +350,8 @@ async function main() {
           scaled.oraclePriceValue.toString(),       // initialOraclePricePerThousandUsd
           scaled.licenseHash,                       // initialLicenseHash
           scaled.licenseURI,                        // initialLicenseURI
-          scaled.governor,                          // governor
+          // Tokens launched before the launch rules (HOK-3805) have no launch timelock.
+          token.launchTimelock || scaled.governor,  // governor
           [                                         // VestingConfig tuple
             vc.enabled,
             vc.immediateUnlockBps,

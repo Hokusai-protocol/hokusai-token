@@ -12,6 +12,7 @@ import "./interfaces/IManagedHokusaiToken.sol";
 import "./interfaces/IRewardVestingVault.sol";
 import "./interfaces/ITokenDeploymentFactory.sol";
 import "./libraries/RewardSplitLib.sol";
+import "./governance/LaunchTimelock.sol";
 
 /**
  * @dev Size-safe TokenManager variant for live deployments.
@@ -21,6 +22,7 @@ import "./libraries/RewardSplitLib.sol";
 contract DeployableTokenManager is Ownable, AccessControlBase, ReentrancyGuard {
     IModelRegistry public registry;
     ITokenDeploymentFactory public tokenDeploymentFactory;
+    LaunchTimelockDeployer public immutable launchTimelockDeployer;
     address public deltaVerifier;
     IRewardVestingVault public vestingVault;
 
@@ -30,7 +32,7 @@ contract DeployableTokenManager is Ownable, AccessControlBase, ReentrancyGuard {
         uint256 initialOraclePricePerThousandUsd;
         bytes32 licenseHash;
         string licenseURI;
-        address governor;
+        address governor; // Controls the token's LaunchTimelock; never holds GOV_ROLE directly
         IHokusaiParams.VestingConfig vestingConfig;
     }
 
@@ -40,6 +42,7 @@ contract DeployableTokenManager is Ownable, AccessControlBase, ReentrancyGuard {
     mapping(string => address) public modelTokens;
     mapping(address => string) public tokenToModel;
     mapping(string => address) public modelParams;
+    mapping(string => address) public modelTimelocks;
 
     uint256 public deploymentFee = 0;
     address public feeRecipient;
@@ -60,6 +63,7 @@ contract DeployableTokenManager is Ownable, AccessControlBase, ReentrancyGuard {
         uint16 infrastructureAccrualBps,
         uint256 initialOraclePricePerThousandUsd
     );
+    event LaunchTimelockCreated(string indexed modelId, address indexed timelock, address indexed governor);
     event TokensMinted(string indexed modelId, address indexed recipient, uint256 amount);
     event TokensBurned(string indexed modelId, address indexed account, uint256 amount);
     event DeltaVerifierUpdated(address indexed newDeltaVerifier);
@@ -108,6 +112,7 @@ contract DeployableTokenManager is Ownable, AccessControlBase, ReentrancyGuard {
 
         registry = IModelRegistry(registryAddress);
         tokenDeploymentFactory = ITokenDeploymentFactory(tokenDeploymentFactoryAddress);
+        launchTimelockDeployer = new LaunchTimelockDeployer();
         feeRecipient = msg.sender;
 
         bytes32[] memory roles = new bytes32[](2);
@@ -138,12 +143,13 @@ contract DeployableTokenManager is Ownable, AccessControlBase, ReentrancyGuard {
             name,
             symbol,
             address(this),
+            owner(),
             totalSupply,
             0,
             0,
             0,
             address(0),
-            _toFactoryParams(initialParams)
+            _toFactoryParams(modelId, initialParams)
         );
 
         _storeDeployment(modelId, tokenAddress, paramsAddress);
@@ -180,12 +186,13 @@ contract DeployableTokenManager is Ownable, AccessControlBase, ReentrancyGuard {
             name,
             symbol,
             address(this),
+            owner(),
             0,
             maxSupply,
             modelSupplierAllocation,
             investorAllocation,
             modelSupplierRecipient,
-            _toFactoryParams(initialParams)
+            _toFactoryParams(modelId, initialParams)
         );
 
         _storeDeployment(modelId, tokenAddress, paramsAddress);
@@ -561,18 +568,22 @@ contract DeployableTokenManager is Ownable, AccessControlBase, ReentrancyGuard {
         );
     }
 
-    function _toFactoryParams(InitialParams memory initialParams)
+    /// @dev Puts a new LaunchTimelock between the requested governor and the token's settings.
+    function _toFactoryParams(string memory modelId, InitialParams memory initialParams)
         private
-        pure
         returns (ITokenDeploymentFactory.InitialParams memory)
     {
+        address timelock = launchTimelockDeployer.deploy(initialParams.governor);
+        modelTimelocks[modelId] = timelock;
+        emit LaunchTimelockCreated(modelId, timelock, initialParams.governor);
+
         return ITokenDeploymentFactory.InitialParams({
             tokensPerDeltaOne: initialParams.tokensPerDeltaOne,
             infrastructureAccrualBps: initialParams.infrastructureAccrualBps,
             initialOraclePricePerThousandUsd: initialParams.initialOraclePricePerThousandUsd,
             licenseHash: initialParams.licenseHash,
             licenseURI: initialParams.licenseURI,
-            governor: initialParams.governor,
+            governor: timelock,
             vestingConfig: initialParams.vestingConfig
         });
     }

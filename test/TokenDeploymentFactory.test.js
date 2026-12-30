@@ -28,6 +28,7 @@ describe("TokenDeploymentFactory", function () {
       overrides.name ?? "Factory Token",
       overrides.symbol ?? "FACT",
       overrides.controller ?? controller.address,
+      owner.address,
       overrides.initialSupply ?? parseEther("1000"),
       overrides.maxSupply ?? 0,
       overrides.modelSupplierAllocation ?? 0,
@@ -96,6 +97,19 @@ describe("TokenDeploymentFactory", function () {
     expect(await token.balanceOf(controller.address)).to.equal(initialSupply);
   });
 
+  it("gives the governor economic settings only, and the token owner the token", async function () {
+    const { tokenAddress, paramsAddress } = await deployAndExtract();
+    const token = await ethers.getContractAt("HokusaiToken", tokenAddress);
+    const params = await ethers.getContractAt("HokusaiParams", paramsAddress);
+    const adminRole = await params.DEFAULT_ADMIN_ROLE();
+
+    expect(await token.owner()).to.equal(owner.address);
+    expect(await params.hasRole(await params.GOV_ROLE(), governor.address)).to.equal(true);
+    for (const account of [governor.address, owner.address, controller.address, await factory.getAddress()]) {
+      expect(await params.hasRole(adminRole, account)).to.equal(false);
+    }
+  });
+
   it("returns non-zero deployed token and params addresses", async function () {
     const { tokenAddress, paramsAddress } = await deployAndExtract();
 
@@ -111,6 +125,7 @@ describe("TokenDeploymentFactory", function () {
         "Factory Token",
         "FACT",
         ZeroAddress,
+        owner.address,
         parseEther("1000"),
         0,
         0,

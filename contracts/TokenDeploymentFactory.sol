@@ -13,10 +13,17 @@ contract TokenDeploymentFactory is ITokenDeploymentFactory {
         address indexed controller
     );
 
+    /**
+     * @dev Splits control of a new token. `initialParams.governor` gets GOV_ROLE
+     * on its economic settings. `tokenOwner` gets the token itself, and with it
+     * setController, which decides who can mint and burn. Nobody keeps
+     * DEFAULT_ADMIN_ROLE on the settings, so GOV_ROLE can't be moved elsewhere.
+     */
     function deployTokenAndParams(
         string memory name,
         string memory symbol,
         address controller,
+        address tokenOwner,
         uint256 initialSupply,
         uint256 maxSupply,
         uint256 modelSupplierAllocation,
@@ -50,11 +57,8 @@ contract TokenDeploymentFactory is ITokenDeploymentFactory {
         );
         tokenAddress = address(newToken);
 
-        if (initialParams.governor != address(this)) {
-            newParams.grantRole(newParams.DEFAULT_ADMIN_ROLE(), initialParams.governor);
-            newParams.renounceRole(newParams.DEFAULT_ADMIN_ROLE(), address(this));
-            newToken.transferOwnership(initialParams.governor);
-        }
+        newParams.renounceRole(newParams.DEFAULT_ADMIN_ROLE(), address(this));
+        newToken.transferOwnership(tokenOwner);
 
         emit TokenAndParamsDeployed(tokenAddress, paramsAddress, controller);
     }

@@ -17,7 +17,7 @@ This document states who can change what in the Hokusai AMM system, how quickly 
 | Component | What it controls | Who controls it |
 | --- | --- | --- |
 | `HokusaiPoolProxyAdmin` | ERC-1967 admin of every pool proxy: `upgrade`, `upgradeAndCall`, `freezeUpgrades`. `changeProxyAdmin` is disabled. | Owner = timelock |
-| `HokusaiAMMFactory` | Creates pools; `setPoolImplementation` (implementation for *new* pools only); `callPool` (pool owner functions: params, trade caps, whitelist, treasury withdrawal, pause/unpause); defaults, treasury. | Owner = timelock. `pauser` (emergency Safe) can only pause. |
+| `HokusaiAMMFactory` | Creates pools, always with its `purchaserWhitelist` attached (HOK-3805); `setPurchaserWhitelist` (*new* pools only); `setPoolImplementation` (implementation for *new* pools only); `callPool` (pool owner functions: params, trade caps, whitelist, treasury withdrawal, pause/unpause); defaults, treasury. | Owner = timelock. `pauser` (emergency Safe) can only pause. |
 | `HokusaiAMM` pools | Trading, reserve, fees. | Owner = factory (fixed; `callPool` cannot transfer or renounce it) |
 | `ModelRegistry` | Model ↔ token ↔ pool bindings. A pool binding is also the pool's mint/burn authorization for its model. Bindings are write-once. | Owner = timelock; factory is a pool registrar |
 | `TokenManager` | Mints/burns model tokens. AMM callers are authorized only for the model whose registry pool they are, and may burn only their own balance. Pools never hold `MINTER_ROLE`. | Owner/`DEFAULT_ADMIN_ROLE` = timelock |
@@ -78,7 +78,25 @@ These powers are held directly by the admin Safe (2-of-3), with no timelock dela
 | `HokusaiParams` `GOV_ROLE` (incl. `infrastructureAccrualBps`, `tokensPerDeltaOne`) | Admin Safe | Instantly send up to 100% of future usage fees to `InfrastructureReserve` instead of the pool. `PAYER_ROLE` (treasury) can pay any payee up to a model's accrual. Funds already in a pool are not affected. | HOK-2409. Alert on params changes. |
 | `HokusaiAMMFactory.pauser` | Emergency Safe (= admin Safe) | Pause any pool (fast), which also blocks a scheduled upgrade from executing. Cannot unpause. | Accepted (decision 2026-10-22). |
 
+The rows for `HokusaiToken` and `HokusaiParams` describe tokens launched before HOK-3805. For later launches, see below.
+
 Timelocked powers that holders should also know about: TokenManager's owner, `MINTER_ROLE` holders and the DeltaVerifier can burn any account's model tokens without an allowance and mint investor tokens up to the cap. After handoff these sit with the timelock.
+
+## Launch rules for new tokens (HOK-3805)
+
+These apply to tokens and pools created by contracts that include the change. They don't change tokens or pools that already exist.
+
+| Rule | How it is enforced | What it does not cover |
+| --- | --- | --- |
+| The launcher governs through a timelock | `DeployableTokenManager` creates a `LaunchTimelock` for each token and makes it the only `GOV_ROLE` holder on `HokusaiParams`. The minimum delay is 48 hours and the timelock can't lower it. Nobody holds `DEFAULT_ADMIN_ROLE`, so the role can't be moved to a wallet. | Selling is off during a pool's opening period (7 days by default), which is longer than 48 hours, so a change can take effect before holders can sell. Still open in HOK-3805. |
+| The protocol keeps minting control | The token's owner is the TokenManager's owner, never the launcher, so only the protocol can call `setController`. | The protocol timelock can still change the controller after 48 hours. |
+| Every new pool uses the purchaser whitelist | `HokusaiAMMFactory` attaches its own whitelist and refuses to create a pool without one. Passing a different or zero address reverts. | The protocol timelock can later change or remove a pool's whitelist through `callPool`. |
+
+The whitelist only blocks buying through the AMM. It checks the caller, not the address that receives the tokens, and tokens can be freely transferred, resold and sold back to the pool. These limits are accepted: participants are responsible for following the laws that apply to them.
+
+With no `DEFAULT_ADMIN_ROLE` holder, `emergencySetParam` can't be used on new tokens.
+
+`contracts/TokenManager.sol` does not follow the timelock and ownership rules. It is too large to deploy on mainnet and is used only by tests and older test deployments.
 
 ## Implementation for new pools
 

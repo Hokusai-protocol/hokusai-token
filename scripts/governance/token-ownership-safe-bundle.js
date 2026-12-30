@@ -2,7 +2,11 @@
 // 48h timelock, so `setController` (the token's only owner power) carries the
 // same public notice as a pool upgrade.
 //
-// The factory makes the governor (admin Safe) the owner at token creation and
+// Only needed for tokens launched before the launch rules (HOK-3805). Newer
+// tokens belong to the TokenManager's owner at creation: the timelock after the
+// handoff, or the deployer before it, in which case the handoff moves them.
+//
+// For the older tokens, the factory made the governor (admin Safe) the owner and
 // the deployer never owns the tokens, so the governance handoff cannot move
 // them. Run this after create-pools and before the handoff:
 //

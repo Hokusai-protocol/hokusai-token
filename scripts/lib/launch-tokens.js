@@ -154,8 +154,8 @@ function validateTokenEntry(entry) {
   if (entry.public !== undefined && typeof entry.public !== "boolean") {
     throw new LaunchConfigError("public must be boolean when provided");
   }
-  if (entry.public === undefined) {
-    entry.public = false;
+  if (entry.public) {
+    throw new LaunchConfigError("public pools are not supported: every pool uses the purchaser whitelist");
   }
 
   entry.supplierRecipient = assertChecksumAddress(entry.supplierRecipient, "supplierRecipient");
@@ -206,9 +206,9 @@ function loadLaunchTokensConfig(configPath) {
   }
 
   // H-1 mitigation: when requiredGovernor is set (the admin Safe), every token's
-  // governor MUST equal it. The factory transfers token Ownable ownership to the
-  // governor, and owner can call setController, so a non-Safe governor could repoint
-  // the controller and bypass DeltaVerifier mint controls. Fail closed here.
+  // governor MUST equal it. Since HOK-3805 the governor only controls the token's
+  // LaunchTimelock and never owns the token, so this now just keeps Hokusai's own
+  // launches governed by the Safe.
   let requiredGovernor = null;
   if (config.requiredGovernor !== undefined) {
     requiredGovernor = assertChecksumAddress(config.requiredGovernor, "requiredGovernor");

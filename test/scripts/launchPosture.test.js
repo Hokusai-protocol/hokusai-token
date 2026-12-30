@@ -334,14 +334,14 @@ describe("launch posture — ownership audit (H-3)", function () {
     const timelock = await withTimelock(fixture);
     fixture.config.expectedTokenOwner = "TIMELOCK";
 
-    // Before transfer the token owner is the governor (admin Safe) -> mismatch.
+    // Before transfer the token owner is the TokenManager's owner (deployer) -> mismatch.
     let report = await assertLaunchPosture({ hre, config: fixture.config, deployment: fixture.deployment });
     expect(report.failures.map((e) => e.name)).to.include(`model.${MODEL_ID}.tokenOwner`);
 
     // Hand token ownership to the timelock -> passes.
     const tokenAddr = await fixture.tokenManager.getTokenAddress(MODEL_ID_STRING);
     const token = await hre.ethers.getContractAt("HokusaiToken", tokenAddr);
-    await (await token.connect(fixture.signers.adminSafe).transferOwnership(timelock.address)).wait();
+    await (await token.transferOwnership(timelock.address)).wait();
     report = await assertLaunchPosture({ hre, config: fixture.config, deployment: fixture.deployment });
     expect(report.failures.map((e) => e.name)).to.not.include(`model.${MODEL_ID}.tokenOwner`);
   });

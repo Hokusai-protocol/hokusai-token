@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "_governorNote": "H-1 mitigation (mirrors mainnet-launch-tokens.json): every token governor MUST equal requiredGovernor (the admin Safe). Because the factory transfers token Ownable ownership to the governor, token.owner() == requiredGovernor, which the governance handoff + verify-governance + launch-posture all expect. Keeping this in sync with the sepolia adminSafe is what makes the rehearsal faithfully mirror mainnet.",
+  "_governorNote": "HOK-3805: on contracts with the launch rules, the governor controls a LaunchTimelock and never owns the token. The rest of this note describes tokens launched earlier. H-1 mitigation (mirrors mainnet-launch-tokens.json): every token governor MUST equal requiredGovernor (the admin Safe). Because the factory transfers token Ownable ownership to the governor, token.owner() == requiredGovernor, which the governance handoff + verify-governance + launch-posture all expect. Keeping this in sync with the sepolia adminSafe is what makes the rehearsal faithfully mirror mainnet.",
   "requiredGovernor": "0x158B985CC667b4E022AD05B99E89007790da66E2",
   "tokens": [
     {

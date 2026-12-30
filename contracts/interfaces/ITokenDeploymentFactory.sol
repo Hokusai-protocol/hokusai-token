@@ -18,6 +18,7 @@ interface ITokenDeploymentFactory {
         string memory name,
         string memory symbol,
         address controller,
+        address tokenOwner,
         uint256 initialSupply,
         uint256 maxSupply,
         uint256 modelSupplierAllocation,

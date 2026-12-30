@@ -42,6 +42,7 @@ contract HokusaiAMMFactory is Ownable {
     uint256 public defaultFlatCurvePrice; // Default flat curve price (6 decimals)
     address public poolDeployer;
     address public poolImplementation; // HokusaiAMM implementation for NEW pools only
+    address public purchaserWhitelist; // Buyer whitelist attached to every new pool
 
     // Pool tracking
     mapping(string => address) public pools; // modelId => pool address
@@ -86,6 +87,7 @@ contract HokusaiAMMFactory is Ownable {
     );
 
     event TreasuryUpdated(address indexed newTreasury);
+    event PurchaserWhitelistUpdated(address indexed previousWhitelist, address indexed newWhitelist);
     event PoolDeployerUpdated(address indexed poolDeployer);
     event PoolImplementationUpdated(address indexed previousImplementation, address indexed newImplementation);
     event PoolCallExecuted(string modelId, address indexed pool, bytes4 indexed selector);
@@ -164,6 +166,8 @@ contract HokusaiAMMFactory is Ownable {
 
     /**
      * @dev Create a new AMM pool with custom parameters
+     * Every new pool gets the factory's purchaserWhitelist, and creation reverts
+     * if none is set. The whitelist gates buys only; anyone can sell.
      * Also registers the deployed pool in ModelRegistry so registry and factory
      * discovery remain canonical within the same transaction. The factory must
      * be an authorized ModelRegistry pool registrar for this call to succeed.
@@ -195,6 +199,7 @@ contract HokusaiAMMFactory is Ownable {
         ValidationLib.requirePositiveAmount(flatCurveThreshold, "flat curve threshold");
         ValidationLib.requirePositiveAmount(flatCurvePrice, "flat curve price");
         require(poolDeployer != address(0), "PoolDeployerNotSet");
+        require(purchaserWhitelist != address(0), "PurchaserWhitelistNotSet");
 
         // Verify model is registered in ModelRegistry
         require(
@@ -251,15 +256,20 @@ contract HokusaiAMMFactory is Ownable {
             ibrDuration
         );
 
+        HokusaiAMM(poolAddress).setPurchaserWhitelist(purchaserWhitelist);
+        emit PoolCreatedWithWhitelist(modelId, poolAddress, purchaserWhitelist);
+
         return poolAddress;
     }
 
+    /// @dev Same as createPool, but reverts unless the caller expects the current whitelist.
     function createPoolWithWhitelist(
         string memory modelId,
         address tokenAddress,
-        address purchaserWhitelist
+        address expectedWhitelist
     ) external onlyOwner returns (address poolAddress) {
-        poolAddress = createPoolWithParams(
+        require(expectedWhitelist == purchaserWhitelist, "PurchaserWhitelistMismatch");
+        return createPoolWithParams(
             modelId,
             tokenAddress,
             defaultCrr,
@@ -268,11 +278,9 @@ contract HokusaiAMMFactory is Ownable {
             defaultFlatCurveThreshold,
             defaultFlatCurvePrice
         );
-        _attachWhitelist(poolAddress, purchaserWhitelist);
-        emit PoolCreatedWithWhitelist(modelId, poolAddress, purchaserWhitelist);
-        return poolAddress;
     }
 
+    /// @dev Same as createPoolWithParams, but reverts unless the caller expects the current whitelist.
     function createPoolWithParamsAndWhitelist(
         string memory modelId,
         address tokenAddress,
@@ -281,9 +289,10 @@ contract HokusaiAMMFactory is Ownable {
         uint256 ibrDuration,
         uint256 flatCurveThreshold,
         uint256 flatCurvePrice,
-        address purchaserWhitelist
+        address expectedWhitelist
     ) external onlyOwner returns (address poolAddress) {
-        poolAddress = createPoolWithParams(
+        require(expectedWhitelist == purchaserWhitelist, "PurchaserWhitelistMismatch");
+        return createPoolWithParams(
             modelId,
             tokenAddress,
             crr,
@@ -292,16 +301,6 @@ contract HokusaiAMMFactory is Ownable {
             flatCurveThreshold,
             flatCurvePrice
         );
-        _attachWhitelist(poolAddress, purchaserWhitelist);
-        emit PoolCreatedWithWhitelist(modelId, poolAddress, purchaserWhitelist);
-        return poolAddress;
-    }
-
-    function _attachWhitelist(address pool, address whitelist) internal {
-        if (whitelist == address(0)) {
-            return;
-        }
-        HokusaiAMM(pool).setPurchaserWhitelist(whitelist);
     }
 
     // ============================================================
@@ -396,6 +395,12 @@ contract HokusaiAMMFactory is Ownable {
         ValidationLib.requireNonZeroAddress(newTreasury, "treasury");
         treasury = newTreasury;
         emit TreasuryUpdated(newTreasury);
+    }
+
+    function setPurchaserWhitelist(address newWhitelist) external onlyOwner {
+        require(Address.isContract(newWhitelist), "PurchaserWhitelistNotContract");
+        emit PurchaserWhitelistUpdated(purchaserWhitelist, newWhitelist);
+        purchaserWhitelist = newWhitelist;
     }
 
     function setPoolDeployer(address _poolDeployer) external onlyOwner {

@@ -78,7 +78,7 @@ Status key:
 | PROXY-L2 | `upgradeAndCall` cannot run an `onlyOwner` reinitializer (the owner is the factory). | Documented: batch `upgrade` with `callPool(reinit)`. |
 | PROXY-L3 | `setPoolDeployer` (set-once) did not check the deployer is bound to this factory. | **Fixed here**. |
 | REG-L1 | Leading-zero model IDs (`"01"`) aliased an existing number for registered/active checks but keyed a separate pool and TokenManager entry. | **Fixed here**: non-canonical IDs are rejected. |
-| TM-L1 | Anyone can squat the next model ID in `DeployableTokenManager` (deploy functions are permissionless; `DEPLOYER_ROLE` gates nothing). `create-mainnet-pools.js` refuses a token whose governor is wrong, so the impact is denial of service. | Accepted. Follow-up: gate deploys behind `DEPLOYER_ROLE`. |
+| TM-L1 | Anyone can squat the next model ID in `DeployableTokenManager` (deploy functions are permissionless; `DEPLOYER_ROLE` gates nothing). `create-mainnet-pools.js` refuses a token whose governor is wrong, so the impact is denial of service. | Accepted. Launching stays permissionless by design (HOK-3805), so deploys will not be gated behind `DEPLOYER_ROLE`. Follow-up: have a contract assign model IDs. |
 | FEE-L1 | The router trusted the pool to pull its approved fees. A faulty upgraded pool could strand USDC in the router. | **Fixed here**: the router requires the pool to take the exact approval. |
 | FEE-L2 | `InfrastructureReserve` pause (fast) halts all fee settlement, and unpause is timelocked. | Accepted. Fees stay with the backend. |
 | FEE-L3 | `emergencyWithdraw` (timelocked) leaves per-model `accrued` unbacked. | Accepted. Follow-up. |

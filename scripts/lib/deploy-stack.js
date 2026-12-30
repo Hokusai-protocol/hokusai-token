@@ -252,6 +252,14 @@ async function deployFullStack(networkConfig, runtime) {
   await purchaserWhitelist.waitForDeployment();
   await recordDeploymentReceipt(purchaserWhitelist, "PurchaserWhitelist");
   contracts.PurchaserWhitelist = await purchaserWhitelist.getAddress();
+  // The factory attaches this to every pool and refuses to create one without it.
+  recordReceipt(
+    await waitForTx(
+      factory.setPurchaserWhitelist(contracts.PurchaserWhitelist),
+      gasUsed.wiring,
+      "factorySetPurchaserWhitelist"
+    )
+  );
 
   logger.log("Phase 3: infrastructure and fee routing");
   const InfrastructureReserve = await getFactory("InfrastructureReserve");
@@ -378,9 +386,9 @@ async function deployFullStack(networkConfig, runtime) {
     "PoolProxyAdmin.owner"
   );
   expectAddress(
+    await factory.purchaserWhitelist(),
     contracts.PurchaserWhitelist,
-    await purchaserWhitelist.getAddress(),
-    "PurchaserWhitelist.address"
+    "HokusaiAMMFactory.purchaserWhitelist"
   );
   expectAddress(await usageFeeRouter.modelRegistry(), contracts.ModelRegistry, "UsageFeeRouter.modelRegistry");
   expectAddress(await usageFeeRouter.tokenManager(), contracts.TokenManager, "UsageFeeRouter.tokenManager");

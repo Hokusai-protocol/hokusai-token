@@ -45,7 +45,8 @@ describe("FundingVault", function () {
     await tokenManager.waitForDeployment();
     await modelRegistry.setStringModelTokenManager(await tokenManager.getAddress());
 
-    ({ factory: ammFactory } = await deployFactoryWithPoolDeployer(
+    let whitelist;
+    ({ factory: ammFactory, whitelist } = await deployFactoryWithPoolDeployer(
       modelRegistry,
       tokenManager,
       usdc,
@@ -62,6 +63,8 @@ describe("FundingVault", function () {
       owner.address
     );
     await fundingVault.waitForDeployment();
+    // The vault makes the pool's first buy itself, so it must be whitelisted.
+    await whitelist.addToWhitelist(await fundingVault.getAddress());
 
     const GRADUATOR_ROLE = await fundingVault.GRADUATOR_ROLE();
     await fundingVault.grantRole(GRADUATOR_ROLE, graduator.address);

@@ -1354,13 +1354,6 @@
       "followUp": "HOK-3283"
     },
     {
-      "id": "8f75babca1cfa009309525edcf55d341e63bb50706d7bc178596038734844e41",
-      "check": "reentrancy-no-eth",
-      "justification": "Pre-existing HokusaiAMMFactory.createPoolWithParams finding; ID changed after HOK-3283 line shifts (drift of 6365b847) without changing the accepted risk.",
-      "reviewedBy": "claude",
-      "followUp": "HOK-3283"
-    },
-    {
       "id": "34318aebc7f10d654b126c37aa2ccfb520bae91488f39d5000963b9fd1002a62",
       "check": "unused-return",
       "justification": "Pre-existing UsageFeeRouter.batchDepositFees finding; ID changed after HOK-3283 line shifts (drift of 7d140adb) without changing the accepted risk.",
@@ -1417,13 +1410,6 @@
       "followUp": "HOK-3283"
     },
     {
-      "id": "70585f7b4e8609c943a54b2455479b06a7c661b62d0a9df1128a681b2b9aae8b",
-      "check": "reentrancy-benign",
-      "justification": "Pre-existing HokusaiAMMFactory.createPoolWithParams finding; ID changed after HOK-3283 line shifts (drift of e6c4a4fe) without changing the accepted risk.",
-      "reviewedBy": "claude",
-      "followUp": "HOK-3283"
-    },
-    {
       "id": "eb69a1653367db217a397c6b9417b335ded1289cf2b362ece33f9d90f64843bb",
       "check": "reentrancy-benign",
       "justification": "Pre-existing InfrastructureReserve.batchDeposit finding; ID changed after HOK-3283 line shifts (drift of b0a27cdd) without changing the accepted risk.",
@@ -1434,20 +1420,6 @@
       "id": "f6666ab850045c66cebbc4a36dcbc686827436afb30324eb11879a5a6e7ab7f6",
       "check": "reentrancy-benign",
       "justification": "Pre-existing InfrastructureReserve.deposit finding; ID changed after HOK-3283 line shifts (drift of b4bc0a69) without changing the accepted risk.",
-      "reviewedBy": "claude",
-      "followUp": "HOK-3283"
-    },
-    {
-      "id": "65ab75705e0076ffcff76ff442686aeb5e2ad158e1a6c1788850ddf1b3c3ce1e",
-      "check": "reentrancy-events",
-      "justification": "Pre-existing HokusaiAMMFactory.createPoolWithParams finding; ID changed after HOK-3283 line shifts (drift of ee70ec9f) without changing the accepted risk.",
-      "reviewedBy": "claude",
-      "followUp": "HOK-3283"
-    },
-    {
-      "id": "7680bfa1e037c5e0aa9d6f38b6213c05c45ac6c45187f0a244813f288be690e6",
-      "check": "reentrancy-events",
-      "justification": "Pre-existing HokusaiAMMFactory.createPoolWithParamsAndWhitelist finding; ID changed after HOK-3283 line shifts (drift of ea7dee37) without changing the accepted risk.",
       "reviewedBy": "claude",
       "followUp": "HOK-3283"
     },
@@ -1476,13 +1448,6 @@
       "id": "bc77bdbdb4b6ea1bd64d8db268641240a2e003df5a896eda0c16726713cef8a7",
       "check": "reentrancy-events",
       "justification": "Pre-existing InfrastructureReserve.emergencyWithdraw finding; ID changed after HOK-3283 line shifts (drift of c55fbfa1) without changing the accepted risk.",
-      "reviewedBy": "claude",
-      "followUp": "HOK-3283"
-    },
-    {
-      "id": "d3bae9139570a2d7ada42cc527516b0c57affbdf3bad8b57cedba269119a7bf3",
-      "check": "reentrancy-events",
-      "justification": "Pre-existing HokusaiAMMFactory.createPoolWithWhitelist finding; ID changed after HOK-3283 line shifts (drift of 4e827ade) without changing the accepted risk.",
       "reviewedBy": "claude",
       "followUp": "HOK-3283"
     },
@@ -1543,41 +1508,6 @@
       "followUp": "HOK-3289"
     },
     {
-      "id": "42ccb0a4a31c8d718f5cfbf006a7a32c1900c78ec083a90ae9982cbc6198398d",
-      "check": "reentrancy-events",
-      "justification": "Pre-existing HokusaiAMMFactory.unpausePool finding; ID changed after HOK-3289 line shifts (drift of f909748c) without changing the accepted risk. Re-acceptance approved by @timogilvie 2026-10-26.",
-      "reviewedBy": "claude",
-      "followUp": "HOK-3289"
-    },
-    {
-      "id": "791a8101f5c2a4378f7921d34fd9da33244290a47d7d1f5f939810ca8429ff8b",
-      "check": "reentrancy-events",
-      "justification": "Pre-existing HokusaiAMMFactory.pausePool finding; ID changed after HOK-3289 line shifts (drift of f6b33e59) without changing the accepted risk. Re-acceptance approved by @timogilvie 2026-10-26.",
-      "reviewedBy": "claude",
-      "followUp": "HOK-3289"
-    },
-    {
-      "id": "9250a2666efaec6dea3c1398849242881ccd66d2f3adf80c82841e9b03a88409",
-      "check": "reentrancy-events",
-      "justification": "Pre-existing HokusaiAMMFactory.pausePools finding; ID changed after HOK-3289 line shifts (drift of 9c0b13de) without changing the accepted risk. Re-acceptance approved by @timogilvie 2026-10-26.",
-      "reviewedBy": "claude",
-      "followUp": "HOK-3289"
-    },
-    {
-      "id": "97eeae5463a89232c667049d503e960194a376eb488b062f6a5e535124b91b23",
-      "check": "reentrancy-events",
-      "justification": "Pre-existing HokusaiAMMFactory.pauseAllPools finding; ID changed after HOK-3289 line shifts (drift of d9e46204) without changing the accepted risk. Re-acceptance approved by @timogilvie 2026-10-26.",
-      "reviewedBy": "claude",
-      "followUp": "HOK-3289"
-    },
-    {
-      "id": "acf4e5c5a7a60269e7f5342fc76325e4548cc2ad4d2910c3299e2deedf9dfe69",
-      "check": "reentrancy-events",
-      "justification": "Pre-existing HokusaiAMMFactory.unpausePools finding; ID changed after HOK-3289 line shifts (drift of abef5b18) without changing the accepted risk. Re-acceptance approved by @timogilvie 2026-10-26.",
-      "reviewedBy": "claude",
-      "followUp": "HOK-3289"
-    },
-    {
       "id": "a11df1ed382b2e229e6804e734e3bcd23230ad4d27d3980deb67d7f046b4f0a0",
       "check": "reentrancy-no-eth",
       "justification": "HokusaiAMM.buy finding (drift of bda98084). HOK-3317 adds the curve-anchor write (graduationSupply/anchorBasisSupply) after the USDC transferFrom, alongside the existing reserve and graduation writes; buy is nonReentrant and USDC is a trusted token, so the accepted risk is unchanged. Re-acceptance approved by @timogilvie 2026-10-26.",
@@ -1618,6 +1548,76 @@
       "justification": "HokusaiAMM.withdrawTreasury finding (drift of 6eabce26); owner-gated, logic unchanged; only event ordering after a successful treasury transfer. ID changed after HOK-3323 line shifts without changing the accepted risk. Re-acceptance approved by @timogilvie 2026-10-27.",
       "reviewedBy": "claude",
       "followUp": "HOK-3323"
+    },
+    {
+      "id": "39c04d4cf4e580862e91737ca1bdf0914397daf6c0c7963fa49f393914f067f0",
+      "check": "reentrancy-no-eth",
+      "justification": "Same accepted finding on createPoolWithParams as before HOK-3805; ID changed with line shifts and the changed signature or body, without changing the accepted risk.",
+      "reviewedBy": "claude",
+      "followUp": "n/a"
+    },
+    {
+      "id": "17cc51dece8a1f2fd6feba407bff2916f3b05428d38960a0a9e099674e9ba52b",
+      "check": "reentrancy-benign",
+      "justification": "Same accepted finding on createPoolWithParams as before HOK-3805; ID changed with line shifts and the changed signature or body, without changing the accepted risk.",
+      "reviewedBy": "claude",
+      "followUp": "n/a"
+    },
+    {
+      "id": "9835df60949cbce6cbf59b05f2bf6b69276f16706b9a41be5f2c3011cc2cac00",
+      "check": "reentrancy-benign",
+      "justification": "The only external call before this write is to the fixed TokenManager, whose deploy function is nonReentrant and calls no caller-supplied address. launch() is nonReentrant.",
+      "reviewedBy": "claude",
+      "followUp": "n/a"
+    },
+    {
+      "id": "00c26eb876df44e72ce35101ae39a0e210d5363d7e9482165a90a1e432494ce1",
+      "check": "reentrancy-events",
+      "justification": "Same accepted finding on pauseAllPools as before HOK-3805; ID changed with line shifts and the changed signature or body, without changing the accepted risk.",
+      "reviewedBy": "claude",
+      "followUp": "n/a"
+    },
+    {
+      "id": "2667dc41d7d0b964a034543ac75d4e5139f7f5d8e69701aeb6415b974dcdd86f",
+      "check": "reentrancy-events",
+      "justification": "Same accepted finding on unpausePools as before HOK-3805; ID changed with line shifts and the changed signature or body, without changing the accepted risk.",
+      "reviewedBy": "claude",
+      "followUp": "n/a"
+    },
+    {
+      "id": "2f6c47c9969d906ddcb44e821e865cc5b4508f063bb992d9099206dae11aa399",
+      "check": "reentrancy-events",
+      "justification": "Same accepted finding on pausePools as before HOK-3805; ID changed with line shifts and the changed signature or body, without changing the accepted risk.",
+      "reviewedBy": "claude",
+      "followUp": "n/a"
+    },
+    {
+      "id": "87a86dcbe9f212be93121917f505ef360097463f3bb3dcb2cc6e4ebc47ae9629",
+      "check": "reentrancy-events",
+      "justification": "Same accepted finding on unpausePool as before HOK-3805; ID changed with line shifts and the changed signature or body, without changing the accepted risk.",
+      "reviewedBy": "claude",
+      "followUp": "n/a"
+    },
+    {
+      "id": "87cd7a5b34cdd38e7a443c8bf24898cc24559fb07865a341bb18638fc79fc2ee",
+      "check": "reentrancy-events",
+      "justification": "Same accepted finding on createPoolWithParams as before HOK-3805; ID changed with line shifts and the changed signature or body, without changing the accepted risk.",
+      "reviewedBy": "claude",
+      "followUp": "n/a"
+    },
+    {
+      "id": "c135aafab4cb1183813eb47e504f758d93e1e57c5dae18e77a29a79171cb9663",
+      "check": "reentrancy-events",
+      "justification": "Replaces the accepted findings on createPoolWithWhitelist and createPoolWithParamsAndWhitelist: the whitelist is now attached here. onlyOwner, and the callee is the pool this call just created.",
+      "reviewedBy": "claude",
+      "followUp": "n/a"
+    },
+    {
+      "id": "f37a0ad198bba0d602c857d444eee187ad549bc76f88818d2adad498e776fbc0",
+      "check": "reentrancy-events",
+      "justification": "Same accepted finding on pausePool as before HOK-3805; ID changed with line shifts and the changed signature or body, without changing the accepted risk.",
+      "reviewedBy": "claude",
+      "followUp": "n/a"
     }
   ]
 }

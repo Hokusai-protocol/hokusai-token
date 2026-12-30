@@ -80,6 +80,24 @@ These powers are held directly by the admin Safe (2-of-3), with no timelock dela
 
 Timelocked powers that holders should also know about: TokenManager's owner, `MINTER_ROLE` holders and the DeltaVerifier can burn any account's model tokens without an allowance and mint investor tokens up to the cap. After handoff these sit with the timelock.
 
+## Launch rules for new tokens (HOK-3805)
+
+Not deployed. `TokenLauncher` and a second `HokusaiAMMFactory` are designed to sit next to the live contracts, which stay in place.
+
+| Rule | How it is enforced | What it does not cover |
+| --- | --- | --- |
+| The launcher governs through a timelock | `TokenLauncher` creates a `LaunchTimelock` for each token and makes it the only `GOV_ROLE` holder on `HokusaiParams`. The minimum delay is 48 hours and the timelock can't lower it. No change can take effect until selling through the pool has been open for 48 hours. Nobody holds `DEFAULT_ADMIN_ROLE`, so the role can't be moved to a wallet. | Changes made before the token's pool exists only wait 48 hours. If the emergency pauser pauses the pool, holders can't sell while the delay runs. |
+| The protocol keeps minting control | `TokenLauncher` gives token ownership to the TokenManager's owner, never the launcher, so only the protocol can call `setController`. | The protocol timelock can still change the controller after 48 hours. |
+| Every pool from the new factory uses the purchaser whitelist | `HokusaiAMMFactory` attaches its own whitelist and refuses to create a pool without one. Passing a different or zero address reverts. | The live factory can still create a pool without one, but only through the protocol timelock. The timelock can also change a pool's whitelist later through `callPool`. |
+
+**Tokens can still be created directly on the TokenManager, without these rules.** They can't be registered or get a pool without the protocol timelock. Before registering a model, check `TokenLauncher.isLaunched(token)`.
+
+The whitelist only blocks buying through the AMM. It checks the caller, not the address that receives the tokens, and tokens can be freely transferred, resold and sold back to the pool.
+
+With no `DEFAULT_ADMIN_ROLE` holder, `emergencySetParam` can't be used on tokens launched this way.
+
+To add this to mainnet, deploy the launcher, the new pool factory and its pool deployer. The new factory and its pool `ProxyAdmin` must belong to the protocol timelock. Then authorize the factory with `ModelRegistry.setPoolRegistrar`, which is the only change to a live contract. Monitoring and any service that reads pools from the live factory must also follow the new one. `test/e2e/token-launcher-mainnet-fork.test.js` simulates these steps on a mainnet fork.
+
 ## Implementation for new pools
 
 `HokusaiAMMFactory.poolImplementation` is the implementation used for pools created from now on, changed only by `setPoolImplementation` (timelocked). Changing it never touches existing pools; upgrading those is a separate `HokusaiPoolProxyAdmin` operation. Each pool's actual implementation is readable from its ERC-1967 implementation slot (`0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc`).

@@ -154,8 +154,8 @@ function validateTokenEntry(entry) {
   if (entry.public !== undefined && typeof entry.public !== "boolean") {
     throw new LaunchConfigError("public must be boolean when provided");
   }
-  if (entry.public === undefined) {
-    entry.public = false;
+  if (entry.public) {
+    throw new LaunchConfigError("public pools are not supported: every pool uses the purchaser whitelist");
   }
 
   entry.supplierRecipient = assertChecksumAddress(entry.supplierRecipient, "supplierRecipient");

@@ -4,11 +4,14 @@ const path = require("path");
 const { ethers } = require("ethers");
 
 const ROOT = path.resolve(__dirname, "..");
-const STATE = path.join(ROOT, "deployments", "gate7-part1-pending.json");
+// SIGNING_REQUEST: another pending request file, e.g. the mainnet reward drill (HOK-3810).
+const STATE = process.env.SIGNING_REQUEST
+  ? path.resolve(process.env.SIGNING_REQUEST)
+  : path.join(ROOT, "deployments", "gate7-part1-pending.json");
 const HOST = "127.0.0.1";
 const START_PORT = Number(process.env.PORT || 8765);
 const ATTESTER = "0x07bf9b22f516d2D464511219488F019c5dFF5335";
-const SEPOLIA_CHAIN_ID_HEX = "0xaa36a7";
+const NETWORK_NAMES = { 1: "Ethereum mainnet", 11155111: "Sepolia" };
 
 function readPending() {
   const pending = JSON.parse(fs.readFileSync(STATE, "utf8"));
@@ -33,12 +36,19 @@ function readPending() {
 }
 
 function html() {
+  // MetaMask must be on the chain the request is for.
+  const chainId = Number(readPending().domain.chainId);
+  const networkName = NETWORK_NAMES[chainId];
+  if (!networkName) throw new Error(`Unsupported chain ${chainId}`);
+  const submitCommand = chainId === 1
+    ? "HARDHAT_NETWORK=mainnet node scripts/mainnet-reward-drill.js submit"
+    : "HARDHAT_NETWORK=sepolia node scripts/gate7-part1-sepolia.js submit";
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Gate 7 Part 1 Signer</title>
+  <title>Ledger Signer: ${networkName}</title>
   <style>
     :root {
       color-scheme: light;
@@ -111,7 +121,7 @@ function html() {
 </head>
 <body>
   <main>
-    <h1>Gate 7 Part 1 Ledger Signer</h1>
+    <h1>Ledger Signer: ${networkName}</h1>
     <p>This local page asks MetaMask to sign the repo's pending EIP-712 mint request. It does not submit a transaction.</p>
 
     <section class="panel">
@@ -137,7 +147,7 @@ function html() {
     <section class="panel">
       <h2>Signature</h2>
       <textarea id="signature" readonly placeholder="The 0x signature will appear here after the Ledger approval."></textarea>
-      <p>Submit with: <code>HARDHAT_NETWORK=sepolia node scripts/gate7-part1-sepolia.js submit 0x&lt;signature&gt;</code></p>
+      <p>Submit with: <code>${submitCommand} 0x&lt;signature&gt;</code></p>
     </section>
 
     <section class="panel">
@@ -147,7 +157,8 @@ function html() {
   </main>
   <script>
     const expectedAttester = "${ATTESTER}".toLowerCase();
-    const sepoliaChainId = "${SEPOLIA_CHAIN_ID_HEX}";
+    const requiredChainId = "0x${chainId.toString(16)}";
+    const networkName = "${networkName}";
     let pending;
     let account;
     let accounts = [];
@@ -158,7 +169,7 @@ function html() {
       node.textContent = message;
       node.className = "status" + (kind ? " " + kind : "");
     };
-    const shortChain = (id) => id === sepoliaChainId ? "Sepolia (11155111)" : id;
+    const shortChain = (id) => id === requiredChainId ? networkName : id;
     const findAttester = (items) => (items || []).find((item) => item && item.toLowerCase() === expectedAttester);
     const renderAccounts = () => {
       el("accounts").textContent = accounts.length ? accounts.join(", ") : "Not connected";
@@ -189,11 +200,11 @@ function html() {
       try {
         await window.ethereum.request({
           method: "wallet_switchEthereumChain",
-          params: [{ chainId: sepoliaChainId }],
+          params: [{ chainId: requiredChainId }],
         });
       } catch (error) {
         if (error.code !== 4902) throw error;
-        throw new Error("Sepolia is not configured in MetaMask. Add Sepolia, then try again.");
+        throw new Error(networkName + " is not configured in MetaMask. Add it, then try again.");
       }
       accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
       account = findAttester(accounts) || accounts[0];

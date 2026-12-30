@@ -78,7 +78,7 @@ describe("shared whitelist launch integration", function () {
     whitelist = await PurchaserWhitelist.deploy(owner.address);
     await whitelist.waitForDeployment();
 
-    ({ factory } = await deployFactoryWithPoolDeployer(modelRegistry, tokenManager, usdc, owner));
+    ({ factory } = await deployFactoryWithPoolDeployer(modelRegistry, tokenManager, usdc, owner, undefined, whitelist));
     await modelRegistry.setPoolRegistrar(await factory.getAddress(), true);
     await usdc.mint(owner.address, hre.ethers.parseUnits("200000", 6));
     await usdc.mint(whitelistedBuyer.address, hre.ethers.parseUnits("50000", 6));

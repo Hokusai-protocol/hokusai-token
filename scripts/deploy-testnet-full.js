@@ -238,6 +238,14 @@ async function main() {
 
     console.log("   🔗 Wiring pool deployer to factory...");
     await (await factory.setPoolDeployer(poolDeployerAddress)).wait();
+
+    // Every pool gets this whitelist: buyers must be added to it, sellers don't.
+    const PurchaserWhitelist = await ethers.getContractFactory("PurchaserWhitelist");
+    const purchaserWhitelist = await PurchaserWhitelist.deploy(deployer.address);
+    await purchaserWhitelist.waitForDeployment();
+    deployment.contracts.PurchaserWhitelist = await purchaserWhitelist.getAddress();
+    await (await factory.setPurchaserWhitelist(deployment.contracts.PurchaserWhitelist)).wait();
+    console.log("   ✅ PurchaserWhitelist:", deployment.contracts.PurchaserWhitelist);
     console.log("   ✅ Factory pool deployer configured");
 
     // Set default pool parameters

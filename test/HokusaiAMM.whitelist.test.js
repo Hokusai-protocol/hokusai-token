@@ -44,7 +44,9 @@ describe("HokusaiAMM Purchaser Whitelist Integration", function () {
       modelRegistry,
       tokenManager,
       mockUSDC,
-      treasury
+      treasury,
+      undefined,
+      whitelist
     ));
     await modelRegistry.setPoolRegistrar(await factory.getAddress(), true);
 
@@ -83,6 +85,11 @@ describe("HokusaiAMM Purchaser Whitelist Integration", function () {
     const poolNoWhitelistAddress = await factory.createPool.staticCall(MODEL_ID_2, tokenAddress2);
     await factory.createPool(MODEL_ID_2, tokenAddress2);
     poolNoWhitelist = await ethers.getContractAt("HokusaiAMM", poolNoWhitelistAddress);
+    // Only governance can lift the gate, and only on a pool that already exists.
+    await factory.callPool(
+      MODEL_ID_2,
+      poolNoWhitelist.interface.encodeFunctionData("setPurchaserWhitelist", [ethers.ZeroAddress])
+    );
     await bindPool(tokenManager, poolNoWhitelistAddress);
 
     const seed = parseUnits("200000", 6);
@@ -205,7 +212,7 @@ describe("HokusaiAMM Purchaser Whitelist Integration", function () {
     ).to.be.revertedWithCustomError(pool, "NotWhitelisted").withArgs(nonWhitelisted.address);
   });
 
-  it("factory createPoolWithWhitelist wires whitelist; createPool remains ungated", async function () {
+  it("factory wires the whitelist; governance can lift it from an existing pool", async function () {
     expect(await pool.purchaserWhitelist()).to.equal(await whitelist.getAddress());
     expect(await poolNoWhitelist.purchaserWhitelist()).to.equal(ethers.ZeroAddress);
   });

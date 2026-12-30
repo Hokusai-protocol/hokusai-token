@@ -72,7 +72,6 @@ describe("launch-tokens helper", function () {
     const scaled = scaleTokenEntry(loaded.tokens[0]);
 
     expect(loaded.tokens).to.have.lengthOf(3);
-    expect(loaded.tokens[0].public).to.equal(false);
     expect(scaled.supplierWei).to.equal(2500000n * 10n ** 18n);
     expect(scaled.investorWei).to.equal(10000000n * 10n ** 18n);
     expect(scaled.tokensPerDeltaOneWei).to.equal(500000n * 10n ** 18n);
@@ -155,7 +154,7 @@ describe("launch-tokens helper", function () {
     expect(() => loadLaunchTokensConfig(filepath)).to.throw(LaunchConfigError, "infrastructureAccrualBps out of bounds");
   });
 
-  it("accepts public=true and preserves it on the parsed entry", function () {
+  it("rejects public=true: no pool can skip the whitelist", function () {
     const filepath = writeConfig({
       version: 1,
       tokens: [
@@ -165,8 +164,7 @@ describe("launch-tokens helper", function () {
       ],
     });
 
-    const loaded = loadLaunchTokensConfig(filepath);
-    expect(loaded.tokens[0].public).to.equal(true);
+    expect(() => loadLaunchTokensConfig(filepath)).to.throw(LaunchConfigError, "public pools are not supported");
   });
 
   it("rejects non-boolean public flag values", function () {

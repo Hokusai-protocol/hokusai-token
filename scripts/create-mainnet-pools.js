@@ -288,11 +288,8 @@ async function runLaunchDeploy({
 
   const { address: purchaserWhitelistAddress, source: purchaserWhitelistSource } =
     resolvePurchaserWhitelistAddress(deployment);
-  const requiresWhitelist = scaledEntries.some((entry) => entry.public !== true);
-  if (requiresWhitelist && isZeroAddress(purchaserWhitelistAddress)) {
-    throw new LaunchWhitelistConfigError(
-      "Missing shared purchaser whitelist for non-public launch pools"
-    );
+  if (isZeroAddress(purchaserWhitelistAddress)) {
+    throw new LaunchWhitelistConfigError("Missing shared purchaser whitelist for launch pools");
   }
   console.log(`   PurchaserWhitelist: ${purchaserWhitelistAddress} (${purchaserWhitelistSource})`);
 
@@ -405,11 +402,6 @@ async function runLaunchDeploy({
       console.log("   ✅ ModelRegistry mapping verified");
 
       console.log("   🏊 Creating AMM pool...");
-      const poolWhitelistAddress = config.public ? ethers.ZeroAddress : purchaserWhitelistAddress;
-      if (config.public) {
-        console.log(`   ⚠️  Pool ${config.pool.name} created as public (no whitelist)`);
-      }
-
       const poolTx = await factory.createPoolWithParamsAndWhitelist(
         config.modelId,
         tokenAddress,
@@ -418,7 +410,7 @@ async function runLaunchDeploy({
         config.pool.ibrSeconds,
         config.flatCurveThresholdUsdc,
         config.flatCurvePriceUsdc,
-        poolWhitelistAddress
+        purchaserWhitelistAddress
       );
       const poolReceipt = await poolTx.wait();
       console.log(`   ⛽ Gas used: ${poolReceipt.gasUsed.toString()}`);
@@ -454,9 +446,9 @@ async function runLaunchDeploy({
       console.log(`   💰 Adding initial liquidity ($${ethers.formatUnits(config.initialReserveUsdc, 6)} USDC)...`);
       const pool = await ethers.getContractAt("HokusaiAMM", poolAddress, deployer);
       const onChainWhitelist = await pool.purchaserWhitelist();
-      if (ethers.getAddress(onChainWhitelist) !== ethers.getAddress(poolWhitelistAddress)) {
+      if (ethers.getAddress(onChainWhitelist) !== ethers.getAddress(purchaserWhitelistAddress)) {
         throw new Error(
-          `Pool whitelist mismatch for ${config.modelId}: expected ${poolWhitelistAddress}, got ${onChainWhitelist}`
+          `Pool whitelist mismatch for ${config.modelId}: expected ${purchaserWhitelistAddress}, got ${onChainWhitelist}`
         );
       }
 
@@ -558,7 +550,7 @@ async function runLaunchDeploy({
         modelId: config.modelId,
         tokenAddress,
         ammAddress: poolAddress,
-        purchaserWhitelist: poolWhitelistAddress,
+        purchaserWhitelist: purchaserWhitelistAddress,
         initialReserve: config.initialReserveUsdc.toString(),
         crr: config.pool.crr,
         tradeFee: config.pool.tradeFee,

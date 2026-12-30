@@ -88,7 +88,7 @@ These apply to tokens and pools created by contracts that include the change. Th
 
 | Rule | How it is enforced | What it does not cover |
 | --- | --- | --- |
-| The launcher governs through a timelock | `DeployableTokenManager` creates a `LaunchTimelock` for each token and makes it the only `GOV_ROLE` holder on `HokusaiParams`. The minimum delay is 48 hours and the timelock can't lower it. Nobody holds `DEFAULT_ADMIN_ROLE`, so the role can't be moved to a wallet. | Selling is off during a pool's opening period (7 days by default), which is longer than 48 hours, so a change can take effect before holders can sell. Still open in HOK-3805. |
+| The launcher governs through a timelock | `DeployableTokenManager` creates a `LaunchTimelock` for each token and makes it the only `GOV_ROLE` holder on `HokusaiParams`. The minimum delay is 48 hours and the timelock can't lower it. No change can take effect until selling through the pool has been open for 48 hours, so buyers can sell first. Nobody holds `DEFAULT_ADMIN_ROLE`, so the role can't be moved to a wallet. | Changes made before the token's pool exists only wait 48 hours. If the emergency pauser pauses the pool, holders can't sell while the delay runs. |
 | The protocol keeps minting control | The token's owner is the TokenManager's owner, never the launcher, so only the protocol can call `setController`. | The protocol timelock can still change the controller after 48 hours. |
 | Every new pool uses the purchaser whitelist | `HokusaiAMMFactory` attaches its own whitelist and refuses to create a pool without one. Passing a different or zero address reverts. | The protocol timelock can later change or remove a pool's whitelist through `callPool`. |
 

@@ -214,7 +214,7 @@ contributionRegistry.grantRole(VERIFIER_ROLE, backendServiceAddress);
 bytes32 public constant GOV_ROLE = keccak256("GOV_ROLE");
 ```
 
-The role can't be granted to another address. The launcher changes settings by scheduling a call on the timelock and executing it after at least 48 hours.
+The role can't be granted to another address. The launcher changes settings by scheduling a call on the timelock and executing it after at least 48 hours. Once the token has a pool, nothing can execute until 48 hours after the pool's opening period ends (`timelock.changesAllowedFrom()`).
 
 ### Role Verification
 

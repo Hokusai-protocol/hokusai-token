@@ -573,7 +573,7 @@ contract DeployableTokenManager is Ownable, AccessControlBase, ReentrancyGuard {
         private
         returns (ITokenDeploymentFactory.InitialParams memory)
     {
-        address timelock = launchTimelockDeployer.deploy(initialParams.governor);
+        address timelock = launchTimelockDeployer.deploy(initialParams.governor, registry, modelId);
         modelTimelocks[modelId] = timelock;
         emit LaunchTimelockCreated(modelId, timelock, initialParams.governor);
 

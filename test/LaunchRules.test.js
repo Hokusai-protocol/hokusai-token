@@ -131,6 +131,48 @@ describe("Launch rules", function () {
       expect(await params.hasRole(await params.GOV_ROLE(), launcher.address)).to.equal(false);
     });
 
+    it("holds every change until selling has been open for the minimum delay", async function () {
+      const data = params.interface.encodeFunctionData("setInfrastructureAccrualBps", [9000]);
+      const target = await params.getAddress();
+      // Scheduled and past its own delay before the pool exists.
+      await schedule(params, data, MIN_DELAY);
+      await timelock.connect(launcher).scheduleBatch([target], [0], [data], ZeroHash, ZeroHash, MIN_DELAY);
+      await time.increase(MIN_DELAY);
+      expect(await timelock.changesAllowedFrom()).to.equal(0);
+
+      await factory.createPool(MODEL_ID, await token.getAddress());
+      const pool = await ethers.getContractAt("HokusaiAMM", await factory.getPool(MODEL_ID));
+      const allowedFrom = (await pool.buyOnlyUntil()) + BigInt(MIN_DELAY);
+      expect(await timelock.changesAllowedFrom()).to.equal(allowedFrom);
+
+      const batch = () => timelock.connect(launcher).executeBatch([target], [0], [data], ZeroHash, ZeroHash);
+      await expect(execute(params, data)).to.be.revertedWith("TimelockController: operation is not ready");
+
+      // Selling is open here, but not yet for long enough.
+      await time.setNextBlockTimestamp(allowedFrom - 1n);
+      await expect(execute(params, data)).to.be.revertedWith("TimelockController: operation is not ready");
+      expect(await pool.isSellEnabled()).to.equal(true);
+
+      await time.setNextBlockTimestamp(allowedFrom + 10n);
+      await execute(params, data);
+      await batch();
+      expect(await params.infrastructureAccrualBps()).to.equal(9000);
+    });
+
+    it("blocks batches during the opening period, and applies only the normal delay later", async function () {
+      await factory.createPool(MODEL_ID, await token.getAddress());
+      const data = params.interface.encodeFunctionData("setInfrastructureAccrualBps", [9000]);
+      const args = [[await params.getAddress()], [0], [data], ZeroHash, ZeroHash];
+      await timelock.connect(launcher).scheduleBatch(...args, MIN_DELAY);
+      await time.increase(MIN_DELAY);
+      await expect(timelock.connect(launcher).executeBatch(...args))
+        .to.be.revertedWith("TimelockController: operation is not ready");
+
+      await time.increaseTo(await timelock.changesAllowedFrom());
+      await runThroughTimelock(params, data);
+      expect(await params.infrastructureAccrualBps()).to.equal(9000);
+    });
+
     it("ignores everyone except the launcher", async function () {
       const data = params.interface.encodeFunctionData("setInfrastructureAccrualBps", [9000]);
       for (const other of [protocol, outsider]) {

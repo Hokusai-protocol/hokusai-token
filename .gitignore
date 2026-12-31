@@ -62,3 +62,6 @@ echidna-corpus/
 
 # Hardhat/EDR mainnet-fork cache (from FORK_MAINNET runs)
 edr-cache/
+
+# HOK-3810 reward drill working files
+deployments/mainnet-reward-drill-*.json
